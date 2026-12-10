@@ -31,5 +31,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: DigiConfigEntry) -> boo
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: DigiConfigEntry) -> None:
-    """Reload when options change."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Reload when options change (not when only the saved session changes)."""
+    if dict(entry.options) != entry.runtime_data.options_snapshot:
+        await hass.config_entries.async_reload(entry.entry_id)

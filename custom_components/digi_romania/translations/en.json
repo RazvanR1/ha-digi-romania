@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Digi account",
-        "description": "Enter the email (or client ID) and password you use on digi.ro.",
+        "description": "Enter the email (or client ID) and password you use on digi.ro. If two-step verification is on, the next step asks for the code you get by SMS.",
         "data": {
           "email": "Email or client ID",
           "password": "Password"
@@ -11,18 +11,33 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate Digi",
-        "description": "The password for {email} no longer works. Enter the new one.",
+        "description": "The session for {email} expired or the password changed. Confirm the password; you may get a new SMS code.",
         "data": {
           "password": "Password"
+        }
+      },
+      "twofa_method": {
+        "title": "Two-step verification",
+        "description": "Digi will send you a verification code. Choose where to receive it.",
+        "data": {
+          "method": "Send the code to"
+        }
+      },
+      "twofa_code": {
+        "title": "Verification code",
+        "description": "Enter the code Digi sent you (by SMS). {digi_message}",
+        "data": {
+          "code": "Code"
         }
       }
     },
     "error": {
-      "invalid_auth": "Digi says the email or password is wrong: \"{digi_message}\".",
+      "invalid_auth": "Digi says the login details are not correct: \"{digi_message}\".",
       "captcha_required": "Digi is asking for a CAPTCHA. Log in once on digi.ro in a browser, wait a few minutes and try again.",
       "cannot_connect": "Cannot connect to digi.ro.",
       "unknown": "Unexpected error. Check the Home Assistant log.",
-      "login_rejected": "Digi refused the login with the message: \"{digi_message}\". Check that the same credentials work on digi.ro and enable debug logging for details."
+      "login_rejected": "Digi refused the login with the message: \"{digi_message}\". Check that the same credentials work on digi.ro and enable debug logging for details.",
+      "invalid_code": "The code was not accepted: \"{digi_message}\". Check it and try again."
     },
     "abort": {
       "already_configured": "Account is already configured.",

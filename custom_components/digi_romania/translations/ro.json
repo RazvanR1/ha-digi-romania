@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Cont Digi",
-        "description": "Introdu emailul (sau ID-ul de client) și parola de pe digi.ro.",
+        "description": "Introdu emailul (sau ID-ul de client) și parola de pe digi.ro. Dacă ai verificarea în doi pași activă, la pasul următor îți cere codul primit prin SMS.",
         "data": {
           "email": "Email sau ID client",
           "password": "Parolă"
@@ -11,18 +11,33 @@
       },
       "reauth_confirm": {
         "title": "Reautentificare Digi",
-        "description": "Parola pentru {email} nu mai funcționează. Introdu parola nouă.",
+        "description": "Sesiunea pentru {email} a expirat sau parola s-a schimbat. Confirmă parola; s-ar putea să primești un cod nou prin SMS.",
         "data": {
           "password": "Parolă"
+        }
+      },
+      "twofa_method": {
+        "title": "Verificare în doi pași",
+        "description": "Digi îți trimite un cod de verificare. Alege unde să-l primești.",
+        "data": {
+          "method": "Trimite codul la"
+        }
+      },
+      "twofa_code": {
+        "title": "Cod de verificare",
+        "description": "Introdu codul primit de la Digi (prin SMS). {digi_message}",
+        "data": {
+          "code": "Cod"
         }
       }
     },
     "error": {
-      "invalid_auth": "Digi spune că emailul sau parola sunt greșite: „{digi_message}”.",
+      "invalid_auth": "Digi spune că datele de logare nu sunt corecte: „{digi_message}”.",
       "captcha_required": "Digi cere verificare anti-robot (CAPTCHA). Autentifică-te o dată pe digi.ro din browser, așteaptă câteva minute și încearcă din nou.",
       "cannot_connect": "Nu mă pot conecta la digi.ro.",
       "unknown": "Eroare neașteptată. Vezi jurnalul Home Assistant.",
-      "login_rejected": "Digi a refuzat autentificarea cu mesajul: „{digi_message}”. Verifică dacă te poți loga cu aceleași date pe digi.ro și activează jurnalul de depanare al integrării pentru detalii."
+      "login_rejected": "Digi a refuzat autentificarea cu mesajul: „{digi_message}”. Verifică dacă te poți loga cu aceleași date pe digi.ro și activează jurnalul de depanare al integrării pentru detalii.",
+      "invalid_code": "Codul nu a fost acceptat: „{digi_message}”. Verifică și încearcă din nou."
     },
     "abort": {
       "already_configured": "Contul este deja configurat.",

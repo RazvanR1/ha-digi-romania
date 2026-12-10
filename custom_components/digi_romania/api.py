@@ -16,6 +16,7 @@ import re
 from typing import Any
 
 import aiohttp
+from yarl import URL
 from bs4 import BeautifulSoup, Tag
 
 from .const import BASE_URL, LOGIN_PATH, USER_AGENT
@@ -43,6 +44,15 @@ class DigiAuthError(DigiError):
 
 class DigiLoginRejected(DigiError):
     """Digi refused the login with a message other than wrong credentials."""
+
+
+class DigiTwoFactorRequired(DigiError):
+    """Digi asks for a one-time code (two-step verification)."""
+
+    def __init__(self, message: str, options: list[tuple[str, str]] | None = None) -> None:
+        super().__init__(message)
+        # (value, label) of the phone numbers / channels the code can go to
+        self.options = options or []
 
 
 class DigiCaptchaRequired(DigiError):
@@ -169,6 +179,14 @@ def parse_date(value: str) -> date | None:
         return date(year, month, day)
     except ValueError:
         return None
+
+
+def _message_text(message: Any) -> str | None:
+    if isinstance(message, list):
+        return "; ".join(str(m) for m in message) or None
+    if message is None:
+        return None
+    return str(message)
 
 
 def is_login_page(html: str) -> bool:
@@ -339,18 +357,160 @@ def parse_fiberlink(html: str) -> DigiInternet:
     return info
 
 
+# ------------------------------------------------------------ two-step
+
+
+TWOFA_PATH = "/auth/2fa"
+_SEND_FORMS = ("form-my-account-2fa-send",)
+_VERIFY_FORMS = ("form-my-account-2fa-verify", "form-my-account-2fa-confirm")
+
+
+def describe_page(html: str) -> str:
+    """Structure of a page's forms for debug logs, without any values."""
+    soup = BeautifulSoup(html, "html.parser")
+    parts = []
+    for form in soup.find_all("form"):
+        fields = []
+        for el in form.find_all(["input", "select", "textarea", "button"]):
+            name = el.get("name") or el.get("id") or ""
+            kind = el.get("type") or el.name
+            extra = ""
+            if el.name == "select":
+                extra = f"[{len(el.find_all('option'))} opțiuni]"
+            if el.get("data-action"):
+                extra += f"[action={el.get('data-action')}]"
+            fields.append(f"{name}:{kind}{extra}")
+        parts.append(f"form#{form.get('id')} action={form.get('action')} -> {', '.join(fields)}")
+    for script in soup.find_all("script", id=True):
+        if script.get("id", "").endswith("-cfg"):
+            try:
+                cfg = json.loads(script.get_text())
+            except ValueError:
+                continue
+            if isinstance(cfg, dict):
+                routes = {k: (v.get("relUrl"), sorted((v.get("params") or {}).keys()))
+                          for k, v in cfg.items() if isinstance(v, dict)}
+                parts.append(f"cfg#{script['id']}: {routes}")
+    return " | ".join(parts) or "(fără formulare)"
+
+
+def _field_value(form: Tag, name: str) -> str | None:
+    els = form.find_all(attrs={"name": name})
+    for el in els:
+        if el.name == "select":
+            opt = el.find("option", selected=True) or el.find("option")
+            return opt.get("value") if opt else None
+        if el.get("type") in ("radio", "checkbox"):
+            if el.has_attr("checked"):
+                return el.get("value")
+            continue
+        return el.get("value", "")
+    radios = [el for el in els if el.get("type") == "radio"]
+    return radios[0].get("value") if radios else None
+
+
+def parse_twofa_options(html: str) -> list[tuple[str, str]]:
+    """Phone numbers / channels offered for sending the code."""
+    soup = BeautifulSoup(html, "html.parser")
+    options: list[tuple[str, str]] = []
+    for form_id in _SEND_FORMS:
+        form = soup.find("form", id=form_id)
+        if form is None:
+            continue
+        for sel in form.find_all("select"):
+            for opt in sel.find_all("option"):
+                if opt.get("value"):
+                    options.append((opt["value"], _text(opt) or opt["value"]))
+        for radio in form.find_all("input", attrs={"type": "radio"}):
+            label = form.find("label", attrs={"for": radio.get("id")}) if radio.get("id") else None
+            options.append((radio.get("value", ""), _text(label) or radio.get("value", "")))
+    return options
+
+
+def build_ajax_request(
+    html: str, form_ids: tuple[str, ...], overrides: dict[str, str]
+) -> tuple[str, dict[str, str]] | None:
+    """Work out (url, form data) for one of the given AJAX forms on a page.
+
+    The portal describes each AJAX form in a JSON template next to it
+    (<script id="...-cfg">) with its URL and parameter names. Values come from
+    `overrides` first, then from the form's own fields.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    for form_id in form_ids:
+        form = soup.find("form", id=form_id)
+        if form is None:
+            continue
+        base = form_id[len("form-"):] if form_id.startswith("form-") else form_id
+        script = soup.find("script", id=f"{base}-cfg")
+        route: dict[str, Any] | None = None
+        if script is not None:
+            try:
+                cfg = json.loads(script.get_text())
+            except ValueError:
+                cfg = {}
+            actions = [b.get("data-action") for b in form.find_all(attrs={"data-action": True})]
+            for name in actions:
+                if isinstance(cfg.get(name), dict):
+                    route = cfg[name]
+                    break
+            if route is None:
+                route = next((v for v in cfg.values() if isinstance(v, dict) and "relUrl" in v), None)
+        if route is not None:
+            url = route["relUrl"]
+            params = route.get("params") or {}
+            if isinstance(params, list):
+                params = {}
+        else:
+            url = form.get("action") or ""
+            params = {}
+        data: dict[str, str] = {}
+        names = set(params) | {
+            el.get("name") for el in form.find_all(["input", "select", "textarea"]) if el.get("name")
+        }
+        for name in names:
+            if name in overrides:
+                data[name] = overrides[name]
+            elif params.get(name) is not None:
+                data[name] = str(params[name])
+            else:
+                value = _field_value(form, name)
+                if value is not None:
+                    data[name] = value
+        # Codes typed by the person go in the form's text field whatever its name.
+        if "__code__" in overrides:
+            for el in form.find_all("input"):
+                if el.get("type") in ("text", "tel", "number", "password") and el.get("name"):
+                    data[el["name"]] = overrides["__code__"]
+                    break
+        data.pop("__code__", None)
+        if url:
+            return url, data
+    return None
+
+
 # ----------------------------------------------------------------- client
 
 
 class DigiClient:
     """Logs in to digi.ro and reads the account pages."""
 
-    def __init__(self, email: str, password: str) -> None:
+    def __init__(
+        self, email: str, password: str, cookies: dict[str, str] | None = None
+    ) -> None:
         self._email = email
         self._password = password
         self._session: aiohttp.ClientSession | None = None
         self._lock = asyncio.Lock()
+        self._initial_cookies = cookies or {}
+        self._twofa_html: str | None = None
         self.account_id: str | None = None
+
+    def export_cookies(self) -> dict[str, str]:
+        """Cookies of the logged-in session, to survive restarts."""
+        if self._session is None:
+            return dict(self._initial_cookies)
+        return {c.key: c.value for c in self._session.cookie_jar}
 
     def _get_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -362,6 +522,10 @@ class DigiClient:
                     "Accept-Language": "ro-RO,ro;q=0.9,en;q=0.8",
                 },
             )
+            if self._initial_cookies:
+                self._session.cookie_jar.update_cookies(
+                    self._initial_cookies, URL(BASE_URL + "/")
+                )
         return self._session
 
     async def async_close(self) -> None:
@@ -418,6 +582,7 @@ class DigiClient:
             "signin-input-app": "0",
             "signin-input-email": self._email,
             "signin-input-password": self._password,
+            "signin-input-remember": "1",
             "signin-submit-button": "",
         }
         url, body = await self._request(
@@ -429,6 +594,12 @@ class DigiClient:
             is_login_page(body),
             sorted(c.key for c in self._get_session().cookie_jar),
         )
+        if TWOFA_PATH in url:
+            self._twofa_html = body
+            _LOGGER.debug("Pagina de verificare în doi pași: %s", describe_page(body))
+            raise DigiTwoFactorRequired(
+                "Digi cere codul de verificare", parse_twofa_options(body)
+            )
         if is_login_page(body) or LOGIN_PATH in url:
             if has_captcha(body):
                 raise DigiCaptchaRequired("Digi cere CAPTCHA după încercarea de login")
@@ -440,6 +611,71 @@ class DigiClient:
         code, _ = await self._account_details()
         self.account_id = code
 
+    async def _post_json(self, url: str, data: dict[str, str], referer: str) -> dict[str, Any]:
+        _, body = await self._request("POST", url, data=data, xhr=True, referer=referer)
+        try:
+            result = json.loads(body)
+        except ValueError:
+            _LOGGER.debug("Răspuns non-JSON de la %s: %s", url, describe_page(body))
+            return {"success": None, "html": body}
+        return result if isinstance(result, dict) else {"success": None}
+
+    async def async_twofa_send(self, option: str | None = None) -> str | None:
+        """Ask Digi to send the code. Returns Digi's message, if any.
+
+        Some accounts get the code automatically; then there is no send form
+        and nothing is done here.
+        """
+        if self._twofa_html is None:
+            raise DigiError("Nu există o verificare în doi pași în curs")
+        overrides = {}
+        if option is not None:
+            soup = BeautifulSoup(self._twofa_html, "html.parser")
+            for form_id in _SEND_FORMS:
+                form = soup.find("form", id=form_id)
+                if form is None:
+                    continue
+                for el in form.find_all(["select", "input"]):
+                    if el.name == "select" or el.get("type") == "radio":
+                        overrides[el.get("name")] = option
+        request = build_ajax_request(self._twofa_html, _SEND_FORMS, overrides)
+        if request is None:
+            _LOGGER.debug("Nu există formular de trimitere cod; presupun trimitere automată")
+            return None
+        url, data = request
+        result = await self._post_json(url, data, BASE_URL + TWOFA_PATH)
+        _LOGGER.debug("Trimitere cod 2FA: success=%s", result.get("success"))
+        if result.get("success") is False:
+            raise DigiLoginRejected(_message_text(result.get("message")) or "Codul nu a putut fi trimis")
+        if "html" in result:
+            # the portal may answer with the next form (code entry) as HTML
+            self._twofa_html = result["html"] + self._twofa_html
+        return _message_text(result.get("message"))
+
+    async def async_twofa_verify(self, code: str) -> None:
+        """Send the one-time code and finish the login."""
+        if self._twofa_html is None:
+            raise DigiError("Nu există o verificare în doi pași în curs")
+        request = build_ajax_request(self._twofa_html, _VERIFY_FORMS, {"__code__": code.strip()})
+        if request is None:
+            raise DigiParseError(
+                "Nu am găsit formularul pentru cod pe pagina Digi. "
+                f"Structura paginii: {describe_page(self._twofa_html)}"
+            )
+        url, data = request
+        result = await self._post_json(url, data, BASE_URL + TWOFA_PATH)
+        _LOGGER.debug("Verificare cod 2FA: success=%s", result.get("success"))
+        if result.get("success") is False:
+            raise DigiAuthError(_message_text(result.get("message")) or "Cod greșit")
+        target = _message_text(result.get("message")) or ""
+        if target.startswith(BASE_URL):
+            target = target[len(BASE_URL):]
+        if target.startswith("/"):
+            await self._request("GET", target)
+        code_id, _ = await self._account_details()
+        self.account_id = code_id
+        self._twofa_html = None
+
     async def _account_details(self) -> tuple[str | None, str | None]:
         _, body = await self._request("GET", ACCOUNT_DETAILS)
         if is_login_page(body):
@@ -449,6 +685,8 @@ class DigiClient:
     async def _get_authenticated(self, path: str) -> str:
         """GET a page, logging in again once if the session expired."""
         url, body = await self._request("GET", path)
+        if TWOFA_PATH in url:
+            raise DigiTwoFactorRequired("Digi cere din nou codul de verificare")
         if is_login_page(body) or LOGIN_PATH in url:
             await self.async_login()
             url, body = await self._request("GET", path)

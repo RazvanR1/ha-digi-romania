@@ -8,6 +8,7 @@ DOMAIN = "digi_romania"
 BASE_URL = "https://www.digi.ro"
 LOGIN_PATH = "/auth/login"
 
+CONF_COOKIES = "cookies"
 CONF_SCAN_INTERVAL_HOURS = "scan_interval_hours"
 DEFAULT_SCAN_INTERVAL_HOURS = 6
 MIN_SCAN_INTERVAL_HOURS = 1

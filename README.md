@@ -46,6 +46,10 @@ Datele se actualizează implicit la 6 ore (configurabil 1–48 ore din Opțiuni)
 *Setări → Dispozitive și servicii → Adaugă integrare → Digi România*, apoi emailul
 (sau ID-ul de client) și parola de pe digi.ro.
 
+Dacă ai verificarea în doi pași activă pe contul Digi, după parolă îți apare un pas
+nou unde introduci codul primit prin SMS. Sesiunea rămâne salvată; când expiră,
+Home Assistant îți afișează o notificare de reautentificare și îți cere un cod nou.
+
 Dacă ai avut instalată altă integrare Digi, șterge-o înainte, ca să nu se încurce
 entitățile.
 

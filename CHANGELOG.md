@@ -1,3 +1,9 @@
+## v0.2.0
+
+- Suport pentru verificarea în doi pași Digi: după email și parolă, configurarea îți cere codul primit prin SMS
+- Sesiunea se păstrează între reporniri, ca să nu fie nevoie de cod nou de fiecare dată
+- Când sesiunea expiră, Home Assistant îți propune reautentificarea (cu cod nou)
+
 ## v0.1.1
 
 - Login mai apropiat de formularul din browser (Origin/Referer corecte, fără câmpuri în plus)
