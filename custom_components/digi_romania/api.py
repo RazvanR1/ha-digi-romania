@@ -430,6 +430,17 @@ def _selector_value(soup: BeautifulSoup, selector: str) -> str | None:
     return el.get("data-value") or _text(el) or None
 
 
+def _selector_targets(selector: str, el: Tag) -> bool:
+    """True if a jQuery selector from the portal points at this element."""
+    if not selector:
+        return False
+    el_id, el_name = el.get("id"), el.get("name")
+    return bool(
+        (el_id and f"#{el_id}" in selector)
+        or (el_name and (f'name="{el_name}"' in selector or f"name='{el_name}'" in selector))
+    )
+
+
 def parse_twofa_options(html: str) -> list[tuple[str, str]]:
     """Phone numbers / channels offered for sending the code."""
     soup = BeautifulSoup(html, "html.parser")
@@ -493,28 +504,41 @@ def build_ajax_request(
                 except (TypeError, KeyError):
                     continue
         data: dict[str, str] = {}
-        names = set(params) | {
-            el.get("name") for el in form.find_all(["input", "select", "textarea"]) if el.get("name")
-        }
+        # With a portal config, send exactly its parameters, as the site's JS does.
+        if route is not None and params:
+            names = set(params)
+        else:
+            names = {
+                el.get("name") for el in form.find_all(["input", "select", "textarea"]) if el.get("name")
+            }
+        code_input = None
+        if "__code__" in overrides:
+            code_input = next(
+                (el for el in form.find_all("input")
+                 if el.get("type") in ("text", "tel", "number", "password") and el.get("name")),
+                None,
+            )
         for name in names:
             if name in overrides:
                 data[name] = overrides[name]
-            elif params.get(name) is not None:
+                continue
+            if code_input is not None and (
+                name == code_input.get("name")
+                or _selector_targets(selectors.get(name, ""), code_input)
+                or (name == "code" and name not in selectors)
+            ):
+                data[name] = overrides["__code__"]
+                continue
+            if params.get(name) is not None:
                 data[name] = str(params[name])
-            else:
-                value = None
-                if name in selectors:
-                    value = _selector_value(soup, selectors[name])
-                if value is None:
-                    value = _field_value(form, name)
-                if value is not None:
-                    data[name] = value
-        # Codes typed by the person go in the form's text field whatever its name.
-        if "__code__" in overrides:
-            for el in form.find_all("input"):
-                if el.get("type") in ("text", "tel", "number", "password") and el.get("name"):
-                    data[el["name"]] = overrides["__code__"]
-                    break
+                continue
+            value = None
+            if name in selectors:
+                value = _selector_value(soup, selectors[name])
+            if value is None:
+                value = _field_value(form, name)
+            if value is not None:
+                data[name] = value
         data.pop("__code__", None)
         if url:
             return url, data

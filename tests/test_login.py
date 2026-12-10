@@ -13,19 +13,24 @@ ACCOUNT = '<div class="my-account-item"><p><strong>Cod client: </strong>12345678
 
 
 TWOFA_PAGE = """
-<form id="form-my-account-2fa-send"><select name="form-my-account-2fa-send-phone">
-<option value="p1">07xx xxx 123</option></select>
-<input type="hidden" name="rcfd" value="tok">
+<form id="form-my-account-2fa-send"><input type="hidden" id="form-my-account-2fa-send-phone" name="form-my-account-2fa-send-phone" value="07xx123">
 <button type="submit" data-action="myAccount2FASend">Trimite</button></form>
 <script type="text/template" id="my-account-2fa-send-cfg">
-{"myAccount2FASend":{"relUrl":"\/auth\/2fa\/send","method":"POST","params":{"form-my-account-2fa-send-phone":null,"rcfd":null}}}
-</script>
-<form id="form-my-account-2fa-verify"><input type="text" name="form-my-account-2fa-verify-code">
-<button type="submit" data-action="myAccount2FAVerify">Verifică</button></form>
-<script type="text/template" id="my-account-2fa-verify-cfg">
-{"myAccount2FAVerify":{"relUrl":"\/auth\/2fa\/verify","method":"POST","params":{"form-my-account-2fa-verify-code":null}}}
+{"myAccount2FASend":{"relUrl":"\\/api-post-2fa-send-code","method":"POST","params":{"action":"myAccount2FASend","phone":null},
+"paramsCfg":{"phone":{"jQuery":{"selector":"#form-my-account-2fa-send-phone","next":{"method":"val","args":[]}}}}}}
 </script>
 """ + NEWSLETTER
+
+VERIFY_HTML = """
+<form id="form-my-account-2fa-verify"><input type="text" id="form-my-account-2fa-verify-code" name="form-my-account-2fa-verify-code">
+<input type="hidden" id="form-phone-number-confirm" name="form-phone-number-confirm" value="07xx123">
+<button type="submit" name="form-my-account-2fa-btn" data-action="myAccount2FAVerify">Verifică</button></form>
+<script type="text/template" id="my-account-2fa-verify-cfg">
+{"myAccount2FAVerify":{"relUrl":"\\/api-post-2fa-validate-code","method":"POST","params":{"action":"myAccount2FAVerify","code":null,"phone":null},
+"paramsCfg":{"code":{"jQuery":{"selector":"#form-my-account-2fa-verify-code","next":{"method":"val","args":[]}}},
+"phone":{"jQuery":{"selector":"#form-phone-number-confirm","next":{"method":"val","args":[]}}}}}}
+</script>
+"""
 
 
 def make_app(error_text="Eroare generală autentificare", twofa=False):
@@ -59,12 +64,12 @@ def make_app(error_text="Eroare generală autentificare", twofa=False):
 
     async def twofa_send(request):
         seen["send"] = dict(await request.post())
-        return web.json_response({"success": True, "message": "Codul a fost trimis"})
+        return web.Response(text=VERIFY_HTML, content_type="text/html")
 
     async def twofa_verify(request):
         form = await request.post()
         seen["verify"] = dict(form)
-        if form.get("form-my-account-2fa-verify-code") != "123456":
+        if form.get("code") != "123456" or form.get("phone") != "07xx123":
             return web.json_response({"success": False, "message": ["Cod invalid"]})
         resp = web.json_response({"success": True, "message": "/my-account"})
         resp.set_cookie("sess", "1")
@@ -72,8 +77,8 @@ def make_app(error_text="Eroare generală autentificare", twofa=False):
 
     app = web.Application()
     app.router.add_get("/auth/2fa", twofa_page)
-    app.router.add_post("/auth/2fa/send", twofa_send)
-    app.router.add_post("/auth/2fa/verify", twofa_verify)
+    app.router.add_post("/api-post-2fa-send-code", twofa_send)
+    app.router.add_post("/api-post-2fa-validate-code", twofa_verify)
     app.router.add_route("*", "/auth/login", login)
     app.router.add_get("/my-account", account)
     app.router.add_get("/my-account/account-details", account)
@@ -127,12 +132,13 @@ async def test_login_with_two_step_code(server):
     try:
         with pytest.raises(api.DigiTwoFactorRequired) as exc:
             await client.async_login()
-        assert exc.value.options == [("p1", "07xx xxx 123")]
-        assert await client.async_twofa_send("p1") == "Codul a fost trimis"
-        assert seen["send"] == {"form-my-account-2fa-send-phone": "p1", "rcfd": "tok"}
+        assert exc.value.options == []
+        await client.async_twofa_send(None)
+        assert seen["send"] == {"action": "myAccount2FASend", "phone": "07xx123"}
         with pytest.raises(api.DigiAuthError, match="Cod invalid"):
             await client.async_twofa_verify("000000")
         await client.async_twofa_verify("123456")
+        assert seen["verify"] == {"action": "myAccount2FAVerify", "code": "123456", "phone": "07xx123"}
         assert client.account_id == "12345678"
         cookies = client.export_cookies()
         assert cookies.get("sess") == "1"

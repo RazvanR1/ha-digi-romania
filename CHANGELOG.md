@@ -1,3 +1,8 @@
+## v0.2.2
+
+- Codul SMS este trimis în câmpul așteptat de Digi (repară „Codul nu a fost acceptat: Array”)
+- Cererile de verificare conțin exact parametrii portalului, ca în browser
+
 ## v0.2.1
 
 - Trimiterea codului SMS folosește exact câmpurile cerute de portal (repară eroarea HTTP 500)
