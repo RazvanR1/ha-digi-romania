@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Cont Digi",
+        "description": "Introdu emailul (sau ID-ul de client) și parola de pe digi.ro.",
+        "data": {
+          "email": "Email sau ID client",
+          "password": "Parolă"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reautentificare Digi",
+        "description": "Parola pentru {email} nu mai funcționează. Introdu parola nouă.",
+        "data": {
+          "password": "Parolă"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Email sau parolă greșită.",
+      "captcha_required": "Digi cere verificare anti-robot (CAPTCHA). Autentifică-te o dată pe digi.ro din browser, așteaptă câteva minute și încearcă din nou.",
+      "cannot_connect": "Nu mă pot conecta la digi.ro.",
+      "unknown": "Eroare neașteptată. Vezi jurnalul Home Assistant."
+    },
+    "abort": {
+      "already_configured": "Contul este deja configurat.",
+      "reauth_successful": "Reautentificare reușită."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opțiuni",
+        "data": {
+          "scan_interval_hours": "Interval de actualizare (ore)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "amount_due": {
+        "name": "Sold de plată"
+      },
+      "unpaid_invoices": {
+        "name": "Facturi neplătite"
+      },
+      "next_due_date": {
+        "name": "Scadență"
+      },
+      "days_until_due": {
+        "name": "Zile până la scadență"
+      },
+      "last_invoice_amount": {
+        "name": "Ultima factură"
+      },
+      "last_invoice_date": {
+        "name": "Data ultimei facturi"
+      },
+      "active_services": {
+        "name": "Servicii active"
+      },
+      "public_ipv4": {
+        "name": "IP public"
+      },
+      "client_code": {
+        "name": "Cod client"
+      },
+      "last_update": {
+        "name": "Ultima actualizare"
+      }
+    },
+    "binary_sensor": {
+      "has_unpaid": {
+        "name": "Factură neplătită"
+      },
+      "overdue": {
+        "name": "Factură restantă"
+      }
+    }
+  }
+}

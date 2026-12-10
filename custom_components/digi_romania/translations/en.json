@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Digi account",
+        "description": "Enter the email (or client ID) and password you use on digi.ro.",
+        "data": {
+          "email": "Email or client ID",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Digi",
+        "description": "The password for {email} no longer works. Enter the new one.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid email or password.",
+      "captcha_required": "Digi is asking for a CAPTCHA. Log in once on digi.ro in a browser, wait a few minutes and try again.",
+      "cannot_connect": "Cannot connect to digi.ro.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "Account is already configured.",
+      "reauth_successful": "Re-authentication successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "data": {
+          "scan_interval_hours": "Update interval (hours)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "amount_due": {
+        "name": "Amount due"
+      },
+      "unpaid_invoices": {
+        "name": "Unpaid invoices"
+      },
+      "next_due_date": {
+        "name": "Due date"
+      },
+      "days_until_due": {
+        "name": "Days until due"
+      },
+      "last_invoice_amount": {
+        "name": "Last invoice"
+      },
+      "last_invoice_date": {
+        "name": "Last invoice date"
+      },
+      "active_services": {
+        "name": "Active services"
+      },
+      "public_ipv4": {
+        "name": "Public IP"
+      },
+      "client_code": {
+        "name": "Client code"
+      },
+      "last_update": {
+        "name": "Last update"
+      }
+    },
+    "binary_sensor": {
+      "has_unpaid": {
+        "name": "Unpaid invoice"
+      },
+      "overdue": {
+        "name": "Overdue invoice"
+      }
+    }
+  }
+}
