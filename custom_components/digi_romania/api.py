@@ -409,6 +409,27 @@ def _field_value(form: Tag, name: str) -> str | None:
     return radios[0].get("value") if radios else None
 
 
+def _selector_value(soup: BeautifulSoup, selector: str) -> str | None:
+    """Value for a jQuery selector from the portal's config (e.g. '#id', 'input[name="x"]:checked')."""
+    css = selector.replace(":checked", "").replace(":selected", "").strip()
+    try:
+        el = soup.select_one(css)
+    except Exception:  # noqa: BLE001 - selector syntax we do not know
+        return None
+    if el is None:
+        return None
+    if el.name == "select":
+        opt = el.find("option", selected=True) or el.find("option")
+        return opt.get("value") if opt else None
+    if el.name in ("input", "textarea"):
+        if el.get("type") in ("radio", "checkbox") and ":checked" in selector:
+            group = soup.select(css)
+            checked = next((g for g in group if g.has_attr("checked")), group[0] if group else None)
+            return checked.get("value") if checked else None
+        return el.get("value", "")
+    return el.get("data-value") or _text(el) or None
+
+
 def parse_twofa_options(html: str) -> list[tuple[str, str]]:
     """Phone numbers / channels offered for sending the code."""
     soup = BeautifulSoup(html, "html.parser")
@@ -464,6 +485,13 @@ def build_ajax_request(
         else:
             url = form.get("action") or ""
             params = {}
+        selectors: dict[str, str] = {}
+        if route is not None:
+            for key, spec in (route.get("paramsCfg") or {}).items():
+                try:
+                    selectors[key] = spec["jQuery"]["selector"]
+                except (TypeError, KeyError):
+                    continue
         data: dict[str, str] = {}
         names = set(params) | {
             el.get("name") for el in form.find_all(["input", "select", "textarea"]) if el.get("name")
@@ -474,7 +502,11 @@ def build_ajax_request(
             elif params.get(name) is not None:
                 data[name] = str(params[name])
             else:
-                value = _field_value(form, name)
+                value = None
+                if name in selectors:
+                    value = _selector_value(soup, selectors[name])
+                if value is None:
+                    value = _field_value(form, name)
                 if value is not None:
                     data[name] = value
         # Codes typed by the person go in the form's text field whatever its name.
@@ -564,6 +596,7 @@ class DigiClient:
                         "Digi a refuzat cererea (403). Probabil cere verificare anti-robot."
                     )
                 if resp.status >= 400:
+                    _LOGGER.debug("Corp răspuns HTTP %s: %s", resp.status, body[:300])
                     raise DigiConnectionError(f"HTTP {resp.status} la {path}")
                 return str(resp.url), body
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
@@ -643,6 +676,7 @@ class DigiClient:
             _LOGGER.debug("Nu există formular de trimitere cod; presupun trimitere automată")
             return None
         url, data = request
+        _LOGGER.debug("Trimit cererea de cod la %s cu câmpurile %s", url, sorted(data))
         result = await self._post_json(url, data, BASE_URL + TWOFA_PATH)
         _LOGGER.debug("Trimitere cod 2FA: success=%s", result.get("success"))
         if result.get("success") is False:
@@ -663,6 +697,7 @@ class DigiClient:
                 f"Structura paginii: {describe_page(self._twofa_html)}"
             )
         url, data = request
+        _LOGGER.debug("Trimit codul la %s cu câmpurile %s", url, sorted(data))
         result = await self._post_json(url, data, BASE_URL + TWOFA_PATH)
         _LOGGER.debug("Verificare cod 2FA: success=%s", result.get("success"))
         if result.get("success") is False:

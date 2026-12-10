@@ -1,3 +1,8 @@
+## v0.2.1
+
+- Trimiterea codului SMS folosește exact câmpurile cerute de portal (repară eroarea HTTP 500)
+- Jurnal de depanare mai detaliat pentru verificarea în doi pași
+
 ## v0.2.0
 
 - Suport pentru verificarea în doi pași Digi: după email și parolă, configurarea îți cere codul primit prin SMS
