@@ -69,6 +69,7 @@ async def test_flow_and_setup(hass):
         (api.DigiAuthError, "invalid_auth"),
         (api.DigiCaptchaRequired, "captcha_required"),
         (api.DigiConnectionError, "cannot_connect"),
+        (api.DigiLoginRejected, "login_rejected"),
     ],
 )
 async def test_flow_errors(hass, exc, key):

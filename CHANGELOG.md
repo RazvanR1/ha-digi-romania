@@ -1,3 +1,11 @@
+## v0.1.1
+
+- Login mai apropiat de formularul din browser (Origin/Referer corecte, fără câmpuri în plus)
+- Mesajul de eroare primit de la Digi apare acum direct în fereastra de configurare
+- „Eroare generală” de la Digi nu mai e raportată greșit ca parolă greșită
+- Detectarea CAPTCHA se uită doar la formularul de login (înainte putea da alarme false)
+- Jurnal de depanare detaliat (fără parolă) pentru diagnosticarea logării
+
 ## v0.1.0
 
 Prima versiune.

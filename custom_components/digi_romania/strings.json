@@ -18,10 +18,11 @@
       }
     },
     "error": {
-      "invalid_auth": "Invalid email or password.",
+      "invalid_auth": "Digi says the email or password is wrong: \"{digi_message}\".",
       "captcha_required": "Digi is asking for a CAPTCHA. Log in once on digi.ro in a browser, wait a few minutes and try again.",
       "cannot_connect": "Cannot connect to digi.ro.",
-      "unknown": "Unexpected error. Check the Home Assistant log."
+      "unknown": "Unexpected error. Check the Home Assistant log.",
+      "login_rejected": "Digi refused the login with the message: \"{digi_message}\". Check that the same credentials work on digi.ro and enable debug logging for details."
     },
     "abort": {
       "already_configured": "Account is already configured.",

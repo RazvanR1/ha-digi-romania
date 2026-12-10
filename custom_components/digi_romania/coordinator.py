@@ -16,6 +16,7 @@ from .api import (
     DigiCaptchaRequired,
     DigiClient,
     DigiConnectionError,
+    DigiLoginRejected,
     DigiParseError,
 )
 from .const import CONF_SCAN_INTERVAL_HOURS, DEFAULT_SCAN_INTERVAL_HOURS, DOMAIN
@@ -49,5 +50,7 @@ class DigiDataUpdateCoordinator(DataUpdateCoordinator[DigiAccountData]):
                 "Digi cere verificare CAPTCHA. Autentifică-te o dată pe digi.ro din "
                 "browser, apoi integrarea va reîncerca automat."
             ) from err
+        except DigiLoginRejected as err:
+            raise UpdateFailed(f"Digi a refuzat autentificarea: {err}") from err
         except (DigiConnectionError, DigiParseError) as err:
             raise UpdateFailed(str(err)) from err

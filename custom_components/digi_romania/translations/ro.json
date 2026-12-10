@@ -18,10 +18,11 @@
       }
     },
     "error": {
-      "invalid_auth": "Email sau parolă greșită.",
+      "invalid_auth": "Digi spune că emailul sau parola sunt greșite: „{digi_message}”.",
       "captcha_required": "Digi cere verificare anti-robot (CAPTCHA). Autentifică-te o dată pe digi.ro din browser, așteaptă câteva minute și încearcă din nou.",
       "cannot_connect": "Nu mă pot conecta la digi.ro.",
-      "unknown": "Eroare neașteptată. Vezi jurnalul Home Assistant."
+      "unknown": "Eroare neașteptată. Vezi jurnalul Home Assistant.",
+      "login_rejected": "Digi a refuzat autentificarea cu mesajul: „{digi_message}”. Verifică dacă te poți loga cu aceleași date pe digi.ro și activează jurnalul de depanare al integrării pentru detalii."
     },
     "abort": {
       "already_configured": "Contul este deja configurat.",

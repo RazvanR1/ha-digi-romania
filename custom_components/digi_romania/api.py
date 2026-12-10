@@ -41,6 +41,10 @@ class DigiAuthError(DigiError):
     """Wrong email or password."""
 
 
+class DigiLoginRejected(DigiError):
+    """Digi refused the login with a message other than wrong credentials."""
+
+
 class DigiCaptchaRequired(DigiError):
     """Digi asked for a CAPTCHA or blocked the automated login."""
 
@@ -172,7 +176,30 @@ def is_login_page(html: str) -> bool:
 
 
 def has_captcha(html: str) -> bool:
-    return any(marker in html for marker in _CAPTCHA_MARKERS)
+    """True if the sign-in form itself carries a CAPTCHA challenge.
+
+    Other forms on every page (newsletter etc.) carry reCAPTCHA markup too,
+    so only the sign-in form is looked at.
+    """
+    form = BeautifulSoup(html, "html.parser").find("form", id="form-signin")
+    if form is None:
+        return False
+    markup = str(form)
+    return any(marker in markup for marker in _CAPTCHA_MARKERS)
+
+
+def login_error_message(html: str) -> str | None:
+    """Return the error text Digi shows above the sign-in form, if any."""
+    soup = BeautifulSoup(html, "html.parser")
+    items = [_text(i) for i in soup.select(".form-error-list-item")]
+    items = [i for i in items if i]
+    if not items:
+        items = [_text(i) for i in soup.select("#form-signin .field-error, .msg-error")]
+        items = [i for i in items if i]
+    return "; ".join(items) or None
+
+
+_WRONG_CREDENTIALS_HINTS = ("parol", "incorect", "greșit", "gresit", "invalid", "nu există", "nu exista")
 
 
 def _parse_invoice_row(row: Tag, paid: bool) -> DigiInvoice:
@@ -343,17 +370,31 @@ class DigiClient:
         self._session = None
 
     async def _request(
-        self, method: str, path: str, *, data: dict[str, str] | None = None, xhr: bool = False
+        self,
+        method: str,
+        path: str,
+        *,
+        data: dict[str, str] | None = None,
+        xhr: bool = False,
+        referer: str | None = None,
+        origin: bool = False,
     ) -> tuple[str, str]:
         """Return (final_url, body)."""
-        headers = {"Referer": BASE_URL + MY_ACCOUNT}
+        headers = {
+            "Referer": referer or BASE_URL + MY_ACCOUNT,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+        if origin or method == "POST":
+            headers["Origin"] = BASE_URL
         if xhr:
             headers["X-Requested-With"] = "XMLHttpRequest"
+            headers["Accept"] = "text/html, */*; q=0.01"
         try:
             async with self._get_session().request(
                 method, BASE_URL + path, data=data, headers=headers, allow_redirects=True
             ) as resp:
                 body = await resp.text()
+                _LOGGER.debug("%s %s -> HTTP %s (%s)", method, path, resp.status, resp.url)
                 if resp.status == 403:
                     raise DigiCaptchaRequired(
                         "Digi a refuzat cererea (403). Probabil cere verificare anti-robot."
@@ -365,10 +406,11 @@ class DigiClient:
             raise DigiConnectionError(f"Nu pot contacta digi.ro: {err}") from err
 
     async def async_login(self) -> None:
-        """Log in with email and password."""
-        url, body = await self._request("GET", LOGIN_PATH)
+        """Log in with email and password, the same way the web form does."""
+        login_url = f"{LOGIN_PATH}?redirectTo=%2Fmy-account"
+        url, body = await self._request("GET", login_url, referer=BASE_URL + "/")
         if not is_login_page(body) and LOGIN_PATH not in url:
-            # Session cookie still valid.
+            _LOGGER.debug("Sesiunea Digi este încă validă (%s)", url)
             return
         if has_captcha(body):
             raise DigiCaptchaRequired("Formularul de login cere CAPTCHA")
@@ -376,14 +418,25 @@ class DigiClient:
             "signin-input-app": "0",
             "signin-input-email": self._email,
             "signin-input-password": self._password,
-            "signin-input-remember": "0",
             "signin-submit-button": "",
         }
-        url, body = await self._request("POST", f"{LOGIN_PATH}?redirectTo=%2Fmy-account", data=form)
-        if is_login_page(body):
+        url, body = await self._request(
+            "POST", login_url, data=form, referer=BASE_URL + login_url, origin=True
+        )
+        _LOGGER.debug(
+            "Răspuns login Digi: url=%s, formular login prezent=%s, cookie-uri=%s",
+            url,
+            is_login_page(body),
+            sorted(c.key for c in self._get_session().cookie_jar),
+        )
+        if is_login_page(body) or LOGIN_PATH in url:
             if has_captcha(body):
                 raise DigiCaptchaRequired("Digi cere CAPTCHA după încercarea de login")
-            raise DigiAuthError("Email sau parolă greșită")
+            message = login_error_message(body) or "fără mesaj"
+            _LOGGER.warning("Digi a refuzat autentificarea: %s", message)
+            if any(h in message.lower() for h in _WRONG_CREDENTIALS_HINTS):
+                raise DigiAuthError(message)
+            raise DigiLoginRejected(message)
         code, _ = await self._account_details()
         self.account_id = code
 

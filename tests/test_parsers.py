@@ -98,4 +98,9 @@ def test_account_and_helpers():
     assert api.parse_amount("1.234,56 LEI") == 1234.56
     assert api.parse_amount("55.5") == 55.5
     assert api.is_login_page('<form id="form-signin">')
-    assert api.has_captcha('<div class="invisible-captcha">')
+    assert api.has_captcha('<form id="form-signin"><div class="invisible-captcha"></div></form>')
+    # reCAPTCHA markup in other forms on the page must not count
+    assert not api.has_captcha('<form id="form-signin"></form><div class="invisible-captcha"></div>')
+    err = '<div class="form-error-list"><p class="form-error-list-title">Au apărut următoarele erori:</p><ul><li class="form-error-list-item">Eroare generală autentificare</li></ul></div>'
+    assert api.login_error_message(err) == "Eroare generală autentificare"
+    assert api.login_error_message("<p>nimic</p>") is None

@@ -12,7 +12,13 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .api import DigiAuthError, DigiCaptchaRequired, DigiClient, DigiConnectionError
+from .api import (
+    DigiAuthError,
+    DigiCaptchaRequired,
+    DigiClient,
+    DigiConnectionError,
+    DigiLoginRejected,
+)
 from .const import (
     CONF_SCAN_INTERVAL_HOURS,
     DEFAULT_SCAN_INTERVAL_HOURS,
@@ -37,21 +43,24 @@ USER_SCHEMA = vol.Schema(
 )
 
 
-async def _validate(email: str, password: str) -> tuple[str | None, str | None]:
-    """Try to log in. Return (error_key, account_id)."""
+async def _validate(email: str, password: str) -> tuple[str | None, str]:
+    """Try to log in. Return (error_key, message from Digi)."""
     client = DigiClient(email, password)
     try:
         await client.async_login()
-        return None, client.account_id
-    except DigiAuthError:
-        return "invalid_auth", None
-    except DigiCaptchaRequired:
-        return "captcha_required", None
-    except DigiConnectionError:
-        return "cannot_connect", None
-    except Exception:  # noqa: BLE001
-        _LOGGER.exception("Unexpected error while logging in to Digi")
-        return "unknown", None
+        return None, ""
+    except DigiAuthError as err:
+        return "invalid_auth", str(err)
+    except DigiLoginRejected as err:
+        return "login_rejected", str(err)
+    except DigiCaptchaRequired as err:
+        return "captcha_required", str(err)
+    except DigiConnectionError as err:
+        _LOGGER.warning("Nu mă pot conecta la digi.ro: %s", err)
+        return "cannot_connect", str(err)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.exception("Eroare neașteptată la logarea în Digi")
+        return "unknown", str(err)
     finally:
         await client.async_close()
 
@@ -63,11 +72,12 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        message = ""
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip()
             await self.async_set_unique_id(email.lower())
             self._abort_if_unique_id_configured()
-            error, _ = await _validate(email, user_input[CONF_PASSWORD])
+            error, message = await _validate(email, user_input[CONF_PASSWORD])
             if error is None:
                 return self.async_create_entry(
                     title=f"Digi ({email})",
@@ -78,6 +88,7 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
             errors=errors,
+            description_placeholders={"digi_message": message if errors else ""},
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -87,9 +98,10 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        message = ""
         entry = self._get_reauth_entry()
         if user_input is not None:
-            error, _ = await _validate(entry.data[CONF_EMAIL], user_input[CONF_PASSWORD])
+            error, message = await _validate(entry.data[CONF_EMAIL], user_input[CONF_PASSWORD])
             if error is None:
                 return self.async_update_reload_and_abort(
                     entry, data_updates={CONF_PASSWORD: user_input[CONF_PASSWORD]}
@@ -100,7 +112,7 @@ class DigiConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_PASSWORD): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
             )}),
-            description_placeholders={"email": entry.data[CONF_EMAIL]},
+            description_placeholders={"email": entry.data[CONF_EMAIL], "digi_message": message},
             errors=errors,
         )
 
