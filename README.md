@@ -90,5 +90,6 @@ parola, emailul, codul de client sau capturi cu facturile tale.
 
 ## Notă
 
-Proiect independent, neafiliat cu DIGI Romania S.A. Folosește portalul public „Contul meu”,
+Proiect independent, neafiliat cu DIGI Romania S.A. Logo-ul și numele DIGI aparțin DIGI Romania S.A.
+și sunt folosite doar ca să identifice serviciul la care se conectează integrarea. Folosește portalul public „Contul meu”,
 care se poate schimba oricând. Licență: [MIT](LICENSE).

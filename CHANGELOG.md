@@ -1,3 +1,7 @@
+## v0.2.3
+
+- Iconița și logo-ul Digi apar în Home Assistant (Setări → Dispozitive și servicii); necesită Home Assistant 2026.3 sau mai nou
+
 ## v0.2.2
 
 - Codul SMS este trimis în câmpul așteptat de Digi (repară „Codul nu a fost acceptat: Array”)
