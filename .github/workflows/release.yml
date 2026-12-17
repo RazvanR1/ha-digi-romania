@@ -25,6 +25,8 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           jq --arg v "$VERSION" '.version=$v' custom_components/digi_romania/manifest.json > m.json
           mv m.json custom_components/digi_romania/manifest.json
+      - name: Release notes for this version
+        run: awk -v v="## v$VERSION" '$0==v{f=1;next} /^## v/{f=0} f' CHANGELOG.md > NOTES.md
       - name: Build zip
         run: cd custom_components/digi_romania && zip -r ../../digi_romania.zip .
       - uses: softprops/action-gh-release@v2
@@ -34,4 +36,4 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: digi_romania.zip
           generate_release_notes: true
-          body_path: CHANGELOG.md
+          body_path: NOTES.md
