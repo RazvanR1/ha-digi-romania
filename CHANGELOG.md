@@ -1,3 +1,13 @@
+## v0.2.5
+
+**English**
+
+- Ready for the HACS default list: every HACS check now runs. The integration itself is unchanged
+
+**Română**
+
+- Pregătită pentru lista implicită HACS: rulează toate verificările HACS. Integrarea în sine e neschimbată
+
 ## v0.2.4
 
 **English**
